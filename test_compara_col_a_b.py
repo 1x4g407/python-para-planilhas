@@ -31,5 +31,58 @@ class TestComparar(unittest.TestCase):
         self.assertEqual(r["duplicadas_a"], ["a"])
 
 
+
+
+class TestAlertaELog(unittest.TestCase):
+    def test_alerta_no_relatorio(self):
+        r = compara.comparar(["Col1", "Col2", "comum"], ["comum", "Col3"])
+        texto = compara.relatorio("A.csv", ["Col1", "Col2", "comum"],
+                                  "B.csv", ["comum", "Col3"], r)
+        self.assertIn("alerta! coluna em A e não em B: Col1, Col2", texto)
+        self.assertIn("alerta! coluna em B e não em A: Col3", texto)
+
+    def test_sem_alerta_quando_iguais(self):
+        r = compara.comparar(["a", "b"], ["a", "b"])
+        texto = compara.relatorio("A.csv", ["a", "b"], "B.csv", ["a", "b"], r)
+        self.assertNotIn("alerta!", texto)
+
+    def test_main_gera_log_com_alerta(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as pasta:
+            a = os.path.join(pasta, "A.csv")
+            b = os.path.join(pasta, "B.csv")
+            log = os.path.join(pasta, "comparacao-colunas.log")
+            open(a, "w").write("Col1,Col2,comum\n1,2,3\n")
+            open(b, "w").write("comum,Col3\n3,4\n")
+            codigo = compara.main([a, b, "--log", log])
+            self.assertEqual(codigo, 1)
+            conteudo = open(log, encoding="utf-8").read()
+            self.assertIn("alerta! coluna em A e não em B: Col1, Col2", conteudo)
+            self.assertIn("alerta! coluna em B e não em A: Col3", conteudo)
+
+    def test_main_iguais_log_sem_alerta(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as pasta:
+            a = os.path.join(pasta, "A.csv")
+            log = os.path.join(pasta, "comparacao-colunas.log")
+            open(a, "w").write("a,b\n1,2\n")
+            codigo = compara.main([a, a, "--log", log])
+            self.assertEqual(codigo, 0)
+            self.assertNotIn("alerta!", open(log, encoding="utf-8").read())
+
+    def test_main_sem_log(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as pasta:
+            a = os.path.join(pasta, "A.csv")
+            open(a, "w").write("a,b\n1,2\n")
+            atual = os.getcwd()
+            os.chdir(pasta)
+            try:
+                compara.main([a, a, "--sem-log"])
+                self.assertFalse(os.path.exists("comparacao-colunas.log"))
+            finally:
+                os.chdir(atual)
+
+
 if __name__ == "__main__":
     unittest.main()

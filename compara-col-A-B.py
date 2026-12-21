@@ -12,7 +12,12 @@ Snippet genérico e reutilizável: lê somente o cabeçalho de cada arquivo
 Uso:
     python compara-col-A-B.py arquivoA.csv arquivoB.csv
     python compara-col-A-B.py arquivoA.xlsx arquivoB.csv --aba JIRA
-    python compara-col-A-B.py A.csv B.csv --log comparacao.log
+    python compara-col-A-B.py A.csv B.csv            # gera comparacao-colunas.log
+    python compara-col-A-B.py A.csv B.csv --log outro.log
+    python compara-col-A-B.py A.csv B.csv --sem-log  # não gera log
+
+O arquivo de log registra data/hora, arquivos, resultado e alertas no
+formato "alerta! coluna em A e não em B: Col1, Col2" (e o inverso).
 
 Somente biblioteca padrão para CSV/TSV. Para .xlsx/.xlsm usa openpyxl,
 se estiver instalado (pip install openpyxl). Não altera os arquivos.
@@ -96,9 +101,11 @@ def relatorio(nome_a, colunas_a, nome_b, colunas_b, resultado):
     else:
         linhas.append("RESULTADO: colunas DIFERENTES.")
     if resultado["so_em_a"]:
-        linhas.append(f"Só em A ({len(resultado['so_em_a'])}): {resultado['so_em_a']}")
+        linhas.append("alerta! coluna em A e não em B: "
+                      + ", ".join(resultado["so_em_a"]))
     if resultado["so_em_b"]:
-        linhas.append(f"Só em B ({len(resultado['so_em_b'])}): {resultado['so_em_b']}")
+        linhas.append("alerta! coluna em B e não em A: "
+                      + ", ".join(resultado["so_em_b"]))
     if resultado["ordem_diferente"]:
         linhas.append("Comuns em posições diferentes (coluna: posição em A -> posição em B):")
         for nome, pa, pb in resultado["ordem_diferente"]:
@@ -118,8 +125,10 @@ def main(argv=None):
     parser.add_argument("arquivo_b", help="segundo arquivo (.csv, .tsv, .xlsx...)")
     parser.add_argument("--aba", default=None,
                         help="aba a ler nos arquivos .xlsx (padrão: primeira)")
-    parser.add_argument("--log", default=None,
-                        help="arquivo .txt/.log para acrescentar o resultado")
+    parser.add_argument("--log", default="comparacao-colunas.log",
+                        help="arquivo de log (padrão: comparacao-colunas.log)")
+    parser.add_argument("--sem-log", action="store_true",
+                        help="não gerar arquivo de log")
     args = parser.parse_args(argv)
 
     for caminho in (args.arquivo_a, args.arquivo_b):
@@ -136,15 +145,29 @@ def main(argv=None):
     )
     print(texto)
 
-    if args.log:
+    if not args.sem_log:
         with open(args.log, "a", encoding="utf-8") as f:
             f.write(f"{datetime.now().isoformat(timespec='seconds')} | "
                     f"{'IGUAIS' if resultado['iguais'] else 'DIFERENTES'} | "
                     f"A={args.arquivo_a} ({len(colunas_a)} colunas) | "
-                    f"B={args.arquivo_b} ({len(colunas_b)} colunas) | "
-                    f"só em A: {resultado['so_em_a']} | "
-                    f"só em B: {resultado['so_em_b']} | "
-                    f"ordem diferente: {resultado['ordem_diferente']}\n")
+                    f"B={args.arquivo_b} ({len(colunas_b)} colunas)\n")
+            if resultado["so_em_a"]:
+                f.write("alerta! coluna em A e não em B: "
+                        + ", ".join(resultado["so_em_a"]) + "\n")
+            if resultado["so_em_b"]:
+                f.write("alerta! coluna em B e não em A: "
+                        + ", ".join(resultado["so_em_b"]) + "\n")
+            if resultado["ordem_diferente"]:
+                f.write("alerta! colunas em ordem diferente: "
+                        + ", ".join(f"{nome} ({pa} -> {pb})"
+                                    for nome, pa, pb in resultado["ordem_diferente"])
+                        + "\n")
+            if resultado["duplicadas_a"]:
+                f.write("alerta! coluna duplicada em A: "
+                        + ", ".join(resultado["duplicadas_a"]) + "\n")
+            if resultado["duplicadas_b"]:
+                f.write("alerta! coluna duplicada em B: "
+                        + ", ".join(resultado["duplicadas_b"]) + "\n")
         print(f"log: {args.log}")
 
     return 0 if resultado["iguais"] else 1
